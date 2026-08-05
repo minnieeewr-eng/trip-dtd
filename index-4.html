@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>TEAM TAP — pick a side, tap it up</title>
+<meta name="description" content="Pick your team, tap to score, watch the live leaderboard.">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    --bg: #0A0F1F;
+    --bg-raised: #10182E;
+    --cyan: #3DE0FF;
+    --pink: #FF3D8A;
+    --gold: #FFD23D;
+    --ink: #EAF0FF;
+    --ink-dim: #8891AC;
+    --line: rgba(234,240,255,0.08);
+    --radius: 18px;
+  }
+
+  *{box-sizing:border-box; margin:0; padding:0;}
+
+  html,body{
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'Space Grotesk', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body{
+    background-image:
+      radial-gradient(circle at 15% 10%, rgba(61,224,255,0.10), transparent 45%),
+      radial-gradient(circle at 85% 90%, rgba(255,61,138,0.10), transparent 45%);
+  }
+
+  .display{ font-family: 'Bungee', cursive; letter-spacing: 0.02em; }
+
+  button{ font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+
+  ::selection{ background: var(--pink); color: var(--bg); }
+
+  @media (prefers-reduced-motion: reduce){
+    *{ animation-duration: 0.001s !important; transition-duration: 0.001s !important; }
+  }
+
+  /* ---------- Layout shells ---------- */
+  .screen{ display:none; min-height:100vh; width:100%; }
+  .screen.active{ display:block; }
+
+  .wrap{ max-width: 980px; margin: 0 auto; padding: 32px 20px 80px; }
+
+  /* ---------- Top bar ---------- */
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    margin-bottom: 28px;
+  }
+  .logo{ font-size: 22px; color: var(--ink); display:flex; align-items:center; gap:10px; }
+  .logo .dot{ width:10px; height:10px; border-radius:50%; background: var(--cyan); box-shadow: 0 0 12px var(--cyan); }
+  .conn{
+    font-size: 12px; color: var(--ink-dim); display:flex; align-items:center; gap:6px;
+    border: 1px solid var(--line); padding: 6px 12px; border-radius: 999px;
+  }
+  .conn .pip{ width:7px; height:7px; border-radius:50%; background:#4d4; }
+  .conn.offline .pip{ background: var(--pink); }
+
+  /* ---------- Select screen ---------- */
+  .select-head{ text-align:center; margin-bottom: 34px; }
+  .select-head h1{ font-size: clamp(28px, 6vw, 48px); line-height:1.15; }
+  .select-head h1 span{ color: var(--cyan); }
+  .select-head p{ color: var(--ink-dim); margin-top: 10px; font-size: 15px; }
+
+  .team-grid{
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+  }
+  @media (max-width: 640px){ .team-grid{ grid-template-columns: repeat(2, 1fr); } }
+
+  .team-card{
+    position: relative;
+    background: var(--bg-raised);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 18px 10px 14px;
+    display:flex; flex-direction:column; align-items:center; gap:8px;
+    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .team-card:hover{ transform: translateY(-3px); border-color: var(--card-color, var(--cyan)); box-shadow: 0 8px 24px -8px var(--card-color, var(--cyan)); }
+  .team-card:active{ transform: translateY(0) scale(0.97); }
+
+  .team-icon{
+    width: 56px; height: 56px; border-radius: 16px;
+    display:flex; align-items:center; justify-content:center;
+    font-size: 20px; font-weight: 700; overflow: hidden;
+    background: color-mix(in srgb, var(--card-color, var(--cyan)) 22%, transparent);
+    border: 1px solid color-mix(in srgb, var(--card-color, var(--cyan)) 45%, transparent);
+  }
+  .team-icon img{ width:100%; height:100%; object-fit: cover; object-position: top center; }
+  .team-icon.placeholder{ color: var(--card-color, var(--cyan)); }
+  .team-name{ font-size: 13px; font-weight: 600; text-align:center; }
+  .team-score{ font-size: 11px; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+  .team-score b{ color: var(--card-color, var(--cyan)); }
+
+  /* ---------- Arena screen ---------- */
+  .arena-head{
+    display:flex; align-items:center; justify-content:space-between; margin-bottom: 18px;
+  }
+  .back-btn{
+    font-size: 13px; color: var(--ink-dim); border: 1px solid var(--line);
+    padding: 8px 14px; border-radius: 999px; display:flex; align-items:center; gap:6px;
+  }
+  .back-btn:hover{ color: var(--ink); border-color: var(--ink-dim); }
+
+  .my-team{ display:flex; align-items:center; gap:10px; font-size:14px; color: var(--ink-dim); }
+  .my-team .chip{
+    width:30px; height:30px; border-radius:9px; display:flex; align-items:center; justify-content:center;
+    font-size:13px; font-weight:700; overflow:hidden;
+    background: color-mix(in srgb, var(--card-color, var(--cyan)) 25%, transparent);
+  }
+  .my-team .chip img{ width:100%; height:100%; object-fit:cover; object-position: top center; }
+
+  .arena-main{
+    display:flex; flex-direction:column; align-items:center; text-align:center;
+    padding: 20px 0 10px;
+  }
+
+  .global-score{
+    font-family:'Bungee', cursive;
+    font-size: clamp(48px, 14vw, 96px);
+    color: var(--card-color, var(--cyan));
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 40px color-mix(in srgb, var(--card-color, var(--cyan)) 55%, transparent);
+  }
+  .global-score-label{ color: var(--ink-dim); font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; margin-top: 6px; }
+
+  .tap-plate-holder{ position: relative; margin: 34px 0 18px; }
+
+  .tap-plate{
+    width: min(280px, 60vw); height: min(280px, 60vw);
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--card-color, var(--cyan)) 55%, #10182E), #0A0F1F 78%);
+    border: 3px solid color-mix(in srgb, var(--card-color, var(--cyan)) 60%, transparent);
+    display:flex; align-items:center; justify-content:center;
+    font-size: min(110px, 26vw);
+    overflow: hidden;
+    user-select:none; -webkit-user-select:none; touch-action: manipulation;
+    transition: transform 0.06s ease;
+    box-shadow: 0 0 60px -10px color-mix(in srgb, var(--card-color, var(--cyan)) 60%, transparent), inset 0 0 40px rgba(0,0,0,0.4);
+  }
+  .tap-plate.squish{ transform: scale(0.90); }
+  .tap-plate img{ width:100%; height:100%; object-fit: cover; object-position: top center; pointer-events:none; }
+  .tap-plate .placeholder-label{
+    font-family:'Bungee',cursive; font-size: 15px; color: var(--card-color, var(--cyan));
+    padding: 0 20px; text-align:center; line-height:1.3; pointer-events:none;
+  }
+
+  .burst-layer{ position:absolute; inset:0; pointer-events:none; }
+  .burst{
+    position:absolute; left:50%; top:50%;
+    font-family:'Bungee', cursive; font-size: 20px; color: var(--gold);
+    transform: translate(-50%,-50%);
+    animation: floatUp 0.7s ease-out forwards;
+  }
+  @keyframes floatUp{
+    0%{ opacity: 1; transform: translate(-50%,-50%) translateY(0) scale(0.8); }
+    100%{ opacity: 0; transform: translate(calc(-50% + var(--dx,0px)), -50%) translateY(-70px) scale(1.2); }
+  }
+
+  .particle{
+    position:absolute; left:50%; top:50%; width:6px; height:6px; border-radius:50%;
+    background: var(--card-color, var(--cyan));
+    animation: fly 0.5s ease-out forwards;
+  }
+  @keyframes fly{
+    0%{ opacity:1; transform: translate(-50%,-50%) translate(0,0); }
+    100%{ opacity:0; transform: translate(-50%,-50%) translate(var(--px), var(--py)); }
+  }
+
+  .personal-count{ color: var(--ink-dim); font-size: 13px; margin-top: 6px; }
+  .personal-count b{ color: var(--ink); }
+
+  .milestone-banner{
+    position: fixed; top: 22px; left: 50%; transform: translateX(-50%) translateY(-140%);
+    background: var(--gold); color: #14100a; font-family:'Bungee',cursive; font-size:14px;
+    padding: 10px 20px; border-radius: 999px; z-index: 50;
+    transition: transform 0.35s cubic-bezier(.2,1.4,.4,1);
+    white-space:nowrap;
+  }
+  .milestone-banner.show{ transform: translateX(-50%) translateY(0); }
+
+  /* ---------- Leaderboard ---------- */
+  .board{ margin-top: 44px; }
+  .board-head{ display:flex; align-items:baseline; justify-content:space-between; margin-bottom: 14px; }
+  .board-head h2{ font-family:'Bungee',cursive; font-size: 16px; color: var(--ink); }
+  .board-head span{ font-size: 12px; color: var(--ink-dim); }
+
+  .board-list{ display:flex; flex-direction:column; gap:8px; }
+  .board-row{
+    display:grid; grid-template-columns: 28px 34px 1fr auto; align-items:center; gap:12px;
+    background: var(--bg-raised); border: 1px solid var(--line); border-radius: 12px;
+    padding: 10px 14px;
+    transition: background 0.4s ease;
+  }
+  .board-row.me{ border-color: color-mix(in srgb, var(--row-color, var(--cyan)) 55%, transparent); }
+  .board-row .rank{ font-size: 12px; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+  .board-row .icon{
+    width: 30px; height:30px; border-radius:9px; display:flex; align-items:center; justify-content:center;
+    font-size:12px; font-weight:700; overflow:hidden;
+    background: color-mix(in srgb, var(--row-color, var(--cyan)) 25%, transparent);
+  }
+  .board-row .icon img{ width:100%; height:100%; object-fit:cover; object-position: top center; }
+  .board-row .name{ font-size: 13px; font-weight: 600; }
+  .board-row .score{
+    font-variant-numeric: tabular-nums; font-size: 15px; font-weight: 700; color: var(--row-color, var(--cyan));
+  }
+  .bar-bg{ grid-column: 1 / -1; height: 3px; background: rgba(255,255,255,0.05); border-radius: 3px; overflow:hidden; margin-top: 2px; }
+  .bar-fill{ height:100%; background: var(--row-color, var(--cyan)); transition: width 0.5s ease; }
+
+  .footnote{ text-align:center; color: var(--ink-dim); font-size: 11px; margin-top: 40px; }
+  .footnote a{ color: var(--cyan); text-decoration:none; }
+
+  .setup-banner{
+    background: rgba(255,210,61,0.10); border: 1px solid rgba(255,210,61,0.35);
+    color: var(--gold); font-size: 12px; padding: 10px 14px; border-radius: 10px;
+    margin-bottom: 20px; line-height:1.5;
+  }
+  .setup-banner code{ background: rgba(0,0,0,0.3); padding: 1px 6px; border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<!-- ============ SCREEN 1: TEAM SELECT ============ -->
+<div id="select-screen" class="screen active">
+  <div class="wrap">
+    <div class="topbar">
+      <div class="logo"><span class="dot"></span> TEAM TAP</div>
+      <div id="conn-badge" class="conn offline"><span class="pip"></span><span id="conn-text">connecting…</span></div>
+    </div>
+
+    <div id="setup-banner" class="setup-banner" style="display:none;">
+      ⚠️ Live sync isn't configured yet. Scores will only update on this device. Open <code>index.html</code> and fill in your Firebase config near the top of the <code>&lt;script&gt;</code> — see <code>README.md</code> for the 5‑minute setup.
+    </div>
+
+    <div class="select-head">
+      <h1 class="display">PICK YOUR <span>TEAM</span></h1>
+      <p>Tap your icon to join. Everyone taps for the same team score, live.</p>
+    </div>
+
+    <div id="team-grid" class="team-grid"></div>
+
+    <p class="footnote">Your pick is saved on this device — come back anytime and you'll rejoin the same team.</p>
+  </div>
+</div>
+
+<!-- ============ SCREEN 2: TAP ARENA ============ -->
+<div id="arena-screen" class="screen">
+  <div class="wrap">
+    <div class="arena-head">
+      <button class="back-btn" id="switch-team-btn">← switch team</button>
+      <div class="my-team">
+        <div class="chip" id="my-chip">🔥</div>
+        <span id="my-name">—</span>
+      </div>
+    </div>
+
+    <div class="arena-main">
+      <div class="global-score display" id="global-score">0</div>
+      <div class="global-score-label">TEAM SCORE · LIVE</div>
+
+      <div class="tap-plate-holder">
+        <div class="tap-plate" id="tap-plate">🔥</div>
+        <div class="burst-layer" id="burst-layer"></div>
+      </div>
+
+      <div class="personal-count">your taps this session: <b id="personal-count">0</b></div>
+    </div>
+
+    <div class="board">
+      <div class="board-head">
+        <h2 class="display">LEADERBOARD</h2>
+        <span id="board-updated">live</span>
+      </div>
+      <div class="board-list" id="board-list"></div>
+    </div>
+
+    <p class="footnote">Built with Team Tap · Powered by <a href="https://firebase.google.com/" target="_blank" rel="noopener">Firebase</a></p>
+  </div>
+</div>
+
+<div class="milestone-banner" id="milestone-banner">🎉 50 TAPS!</div>
+
+<!-- ============ FIREBASE SDK ============ -->
+<script type="module">
+  // ------------------------------------------------------------------
+  // 1) PASTE YOUR FIREBASE CONFIG HERE. See README.md for setup steps.
+  //    Until you do this, the site still works, but scores only update
+  //    on your own device (no live sync between people).
+  // ------------------------------------------------------------------
+  const firebaseConfig = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT.firebaseapp.com",
+    databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
+    projectId: "YOUR_PROJECT",
+    storageBucket: "YOUR_PROJECT.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+  };
+
+  const HAS_CONFIG = firebaseConfig.apiKey !== "YOUR_API_KEY";
+
+  // ------------------------------------------------------------------
+  // 2) TEAMS — edit names/emoji/colors freely, keep 16 entries or add more.
+  // ------------------------------------------------------------------
+  // img: path under assets/teams/ — set to null until you add that team's photo.
+  // initials: shown as a placeholder badge for teams with no img yet.
+  const TEAMS = [
+    { id: "bie-scarlet",  name: "Bie the Scarlet",   img: "assets/teams/bie-scarlet.jpeg", initials: "BS", color: "#C23B3B" },
+    { id: "snoopy-ruby",  name: "Snoopy Ruby Chan!", img: "assets/teams/snoopy-ruby.jpeg",  initials: "SR", color: "#F7B9D6" },
+    { id: "yellow",       name: "Yellow",            img: "assets/teams/yellow.jpeg",       initials: "YL", color: "#FFD23D" },
+    { id: "ivory",        name: "Ivory About U",     img: "assets/teams/ivory.jpeg",        initials: "IV", color: "#E8D3B0" },
+    { id: "doo-white",    name: "Doo White",         img: "assets/teams/doo-white.jpeg",    initials: "DW", color: "#E7ECF5" },
+    { id: "rage-beige",   name: "Rage Beige",        img: "assets/teams/rage-beige.jpeg",  initials: "RB", color: "#C9B79C" },
+    { id: "purple-p",     name: "Purple P",          img: "assets/teams/purple-p.jpeg",     initials: "PP", color: "#A78BFA" },
+    { id: "pinkypie",     name: "Pinkypie",          img: "assets/teams/pinkypie.jpeg",    initials: "PK", color: "#FF6FB5" },
+    { id: "red-bull",     name: "Red Bull",          img: "assets/teams/red-bull.jpeg",    initials: "RB", color: "#E11D2E" },
+    { id: "black-label",  name: "Black Label",       img: "assets/teams/black-label.jpeg",  initials: "BL", color: "#D4AF37" },
+    { id: "rainbow",      name: "Rainbow",           img: "assets/teams/rainbow.jpeg",      initials: "RW", color: "#FF8FD1" },
+    { id: "pokemon-gold", name: "Pokemon Gold",      img: "assets/teams/pokemon-gold.jpeg", initials: "PG", color: "#F5C518" },
+    { id: "nongma",       name: "น้องมาแล้วพี่บราว",   img: "assets/teams/nongma.jpeg",       initials: "NM", color: "#E23B3B" },
+    { id: "silver-wolf",  name: "Silver Wolf",       img: "assets/teams/silver-wolf.jpeg",  initials: "SW", color: "#C7CCD6" },
+    { id: "emerald",      name: "สักรัตนะ Emerald",   img: "assets/teams/emerald.jpeg",      initials: "EM", color: "#2ECC81" },
+    { id: "greencerine",  name: "Greencerine Borax", img: "assets/teams/greencerine.jpeg",  initials: "GB", color: "#5FE07A" },
+  ];
+
+  const MILESTONES = [50, 100, 250, 500, 1000, 2500, 5000, 10000];
+
+  // ------------------------------------------------------------------
+  // App state
+  // ------------------------------------------------------------------
+  const state = {
+    myTeamId: localStorage.getItem("teamtap_team") || null,
+    scores: Object.fromEntries(TEAMS.map(t => [t.id, 0])),
+    personalTaps: 0,
+    lastMilestoneShown: {},
+    pendingIncrement: 0,
+    flushTimer: null,
+  };
+
+  const teamById = id => TEAMS.find(t => t.id === id);
+
+  // ------------------------------------------------------------------
+  // Firebase (optional — falls back to local-only mode gracefully)
+  // ------------------------------------------------------------------
+  let dbRefRoot = null;
+  let dbSet = null, dbOnValue = null, dbRunTransaction = null, dbGet = null;
+
+  async function initFirebase() {
+    if (!HAS_CONFIG) {
+      document.getElementById("setup-banner").style.display = "block";
+      setConn(false, "local only");
+      return;
+    }
+    try {
+      const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
+      const {
+        getDatabase, ref, onValue, runTransaction, get
+      } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js");
+
+      const app = initializeApp(firebaseConfig);
+      const db = getDatabase(app);
+      dbRefRoot = ref(db, "scores");
+      dbOnValue = onValue;
+      dbRunTransaction = runTransaction;
+      dbGet = get;
+
+      onValue(dbRefRoot, (snapshot) => {
+        const val = snapshot.val() || {};
+        TEAMS.forEach(t => {
+          state.scores[t.id] = val[t.id] || 0;
+        });
+        setConn(true, "live");
+        renderGlobalScore();
+        renderBoard();
+      }, (err) => {
+        console.error("Firebase read failed:", err);
+        setConn(false, "offline");
+      });
+    } catch (err) {
+      console.error("Firebase init failed:", err);
+      document.getElementById("setup-banner").style.display = "block";
+      setConn(false, "local only");
+    }
+  }
+
+  function setConn(ok, label) {
+    const badge = document.getElementById("conn-badge");
+    const text = document.getElementById("conn-text");
+    badge.classList.toggle("offline", !ok);
+    text.textContent = label;
+  }
+
+  // Batch taps and flush to Firebase every 250ms so rapid tapping doesn't spam writes
+  function queueIncrement(teamId) {
+    state.pendingIncrement += 1;
+    state.scores[teamId] = (state.scores[teamId] || 0) + 1;
+    renderGlobalScore();
+    renderBoard();
+
+    if (!state.flushTimer) {
+      state.flushTimer = setTimeout(() => flushIncrement(teamId), 250);
+    }
+  }
+
+  function flushIncrement(teamId) {
+    const amount = state.pendingIncrement;
+    state.pendingIncrement = 0;
+    state.flushTimer = null;
+    if (amount === 0) return;
+
+    if (dbRefRoot && dbRunTransaction && refFnCache) {
+      const teamRef = refFnCache(dbRefRoot, teamId);
+      dbRunTransaction(teamRef, (current) => (current || 0) + amount);
+    }
+  }
+
+  let refFnCache = null;
+
+  // ------------------------------------------------------------------
+  // Rendering
+  // ------------------------------------------------------------------
+  // Returns inner HTML for a team's icon: real photo if we have one, else an initials badge.
+  function iconHTML(t) {
+    return t.img
+      ? `<img src="${t.img}" alt="${t.name}" loading="lazy">`
+      : t.initials;
+  }
+
+  function renderTeamGrid() {
+    const grid = document.getElementById("team-grid");
+    grid.innerHTML = "";
+    TEAMS.forEach(t => {
+      const card = document.createElement("button");
+      card.className = "team-card";
+      card.style.setProperty("--card-color", t.color);
+      card.innerHTML = `
+        <div class="team-icon${t.img ? "" : " placeholder"}">${iconHTML(t)}</div>
+        <div class="team-name">${t.name}</div>
+        <div class="team-score"><b>${(state.scores[t.id]||0).toLocaleString()}</b> pts</div>
+      `;
+      card.addEventListener("click", () => selectTeam(t.id));
+      grid.appendChild(card);
+    });
+  }
+
+  function renderGlobalScore() {
+    const t = teamById(state.myTeamId);
+    if (!t) return;
+    document.getElementById("global-score").textContent = (state.scores[t.id] || 0).toLocaleString();
+    document.getElementById("global-score").parentElement; // no-op
+  }
+
+  function renderBoard() {
+    const list = document.getElementById("board-list");
+    const sorted = [...TEAMS].sort((a,b) => (state.scores[b.id]||0) - (state.scores[a.id]||0));
+    list.innerHTML = "";
+    sorted.forEach((t, i) => {
+      const max = state.scores[sorted[0].id] || 1;
+      const pct = Math.max(4, Math.round(((state.scores[t.id]||0) / max) * 100));
+      const row = document.createElement("div");
+      row.className = "board-row" + (t.id === state.myTeamId ? " me" : "");
+      row.style.setProperty("--row-color", t.color);
+      row.innerHTML = `
+        <div class="rank">#${i+1}</div>
+        <div class="icon${t.img ? "" : " placeholder"}">${iconHTML(t)}</div>
+        <div class="name">${t.name}</div>
+        <div class="score">${(state.scores[t.id]||0).toLocaleString()}</div>
+        <div class="bar-bg"><div class="bar-fill" style="width:${pct}%"></div></div>
+      `;
+      list.appendChild(row);
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // Screens
+  // ------------------------------------------------------------------
+  function showScreen(id) {
+    document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+    document.getElementById(id).classList.add("active");
+  }
+
+  function selectTeam(teamId) {
+    state.myTeamId = teamId;
+    localStorage.setItem("teamtap_team", teamId);
+    enterArena();
+  }
+
+  function enterArena() {
+    const t = teamById(state.myTeamId);
+    const chip = document.getElementById("my-chip");
+    chip.classList.toggle("placeholder", !t.img);
+    chip.innerHTML = iconHTML(t);
+    chip.parentElement.style.setProperty("--card-color", t.color);
+    document.getElementById("my-name").textContent = t.name;
+
+    const plate = document.getElementById("tap-plate");
+    plate.innerHTML = t.img
+      ? `<img src="${t.img}" alt="${t.name}">`
+      : `<span class="placeholder-label">${t.name}</span>`;
+    plate.style.setProperty("--card-color", t.color);
+    document.querySelector(".arena-main").style.setProperty("--card-color", t.color);
+    document.getElementById("personal-count").querySelector("b").textContent = "0";
+    state.personalTaps = 0;
+    renderGlobalScore();
+    renderBoard();
+    showScreen("arena-screen");
+  }
+
+  document.getElementById("switch-team-btn").addEventListener("click", () => {
+    renderTeamGrid();
+    showScreen("select-screen");
+  });
+
+  // ------------------------------------------------------------------
+  // Tapping
+  // ------------------------------------------------------------------
+  const plate = document.getElementById("tap-plate");
+  const burstLayer = document.getElementById("burst-layer");
+
+  function spawnBurst() {
+    const el = document.createElement("div");
+    el.className = "burst";
+    el.textContent = "+1";
+    el.style.setProperty("--dx", (Math.random() * 60 - 30) + "px");
+    el.style.left = (45 + Math.random() * 10) + "%";
+    burstLayer.appendChild(el);
+    setTimeout(() => el.remove(), 700);
+
+    for (let i = 0; i < 5; i++) {
+      const p = document.createElement("div");
+      p.className = "particle";
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 40 + Math.random() * 40;
+      p.style.setProperty("--px", Math.cos(angle) * dist + "px");
+      p.style.setProperty("--py", Math.sin(angle) * dist + "px");
+      burstLayer.appendChild(p);
+      setTimeout(() => p.remove(), 500);
+    }
+  }
+
+  function checkMilestone(count) {
+    for (const m of MILESTONES) {
+      if (count === m) {
+        showMilestone(`🎉 ${m.toLocaleString()} TAPS!`);
+      }
+    }
+  }
+
+  function showMilestone(text) {
+    const banner = document.getElementById("milestone-banner");
+    banner.textContent = text;
+    banner.classList.add("show");
+    setTimeout(() => banner.classList.remove("show"), 1600);
+  }
+
+  function handleTap(e) {
+    if (!state.myTeamId) return;
+    e.preventDefault();
+    plate.classList.add("squish");
+    setTimeout(() => plate.classList.remove("squish"), 90);
+
+    spawnBurst();
+    state.personalTaps += 1;
+    document.getElementById("personal-count").querySelector("b").textContent = state.personalTaps.toLocaleString();
+    checkMilestone(state.personalTaps);
+
+    queueIncrement(state.myTeamId);
+  }
+
+  plate.addEventListener("pointerdown", handleTap);
+  plate.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") handleTap(e); });
+  plate.setAttribute("tabindex", "0");
+  plate.setAttribute("role", "button");
+  plate.setAttribute("aria-label", "Tap to score");
+
+  // ------------------------------------------------------------------
+  // Boot
+  // ------------------------------------------------------------------
+  async function boot() {
+    renderTeamGrid();
+    await initFirebase();
+    // cache ref() fn for building child refs cheaply
+    if (HAS_CONFIG) {
+      const { ref } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js");
+      refFnCache = ref;
+    }
+    renderTeamGrid();
+    if (state.myTeamId && teamById(state.myTeamId)) {
+      enterArena();
+    }
+  }
+
+  boot();
+</script>
+</body>
+</html>
